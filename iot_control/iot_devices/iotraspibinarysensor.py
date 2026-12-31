@@ -22,10 +22,6 @@ class IoTraspibinarysensor(IoTDeviceBase):
     # handle for a pending autooff event
     handle = None
 
-    def __callback(self, pin, state, cfg):
-        """ The real callback function acting upon a state change of one of the GPIO pins """
-        self.runtime.trigger_for_device(self)
-
     def __init__(self, **kwargs):
         super().__init__()
         setupdata = kwargs.get("config")
@@ -35,12 +31,9 @@ class IoTraspibinarysensor(IoTDeviceBase):
 
         sensors_cfg = setupdata["binary-sensors"]
 
-        def callback( pin ):
-            """ Helper callback function providing all the interesting arguments that the stupid API of 
-            GPIO.add_event_detect() doesn't like to give us"""
-            for sensor in sensors_cfg:
-                if "pin" in sensors_cfg[sensor] and sensors_cfg[sensor]["pin"] == pin:
-                    self.__callback(pin, not GPIO.input(pin), sensors_cfg[sensor])
+        def callback(pin):
+            # Let read_data handle a failed pin without losing other readings.
+            self.runtime.trigger_for_device(self)
 
         for sensor in sensors_cfg:
             cfg = sensors_cfg[sensor]
@@ -60,11 +53,14 @@ class IoTraspibinarysensor(IoTDeviceBase):
         val = {}
         for sensor in self.sensors:
             pin = self.sensors[sensor]
-            if not GPIO.input(pin):
-                payload = self.conf["payload_off"]
-            else:
-                payload = self.conf["payload_on"]
-            val[sensor] = payload
+            try:
+                state = GPIO.input(pin)
+            except (OSError, RuntimeError) as error:
+                logging.getLogger("iot_control").error(
+                    "Error reading %s on GPIO %s: %s", sensor, pin, error
+                )
+                continue
+            val[sensor] = self.conf["payload_on" if state else "payload_off"]
         return val
 
     def sensor_list(self) -> list:

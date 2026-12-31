@@ -52,11 +52,14 @@ class IoTraspigpio(IoTDeviceBase):
         val = {}
         for switch in self.switches:
             pin = self.switches[switch]
-            if not GPIO.input(pin):
-                payload = self.conf["payload_off"]
-            else:
-                payload = self.conf["payload_on"]
-            val[switch] = payload
+            try:
+                state = GPIO.input(pin)
+            except (OSError, RuntimeError) as error:
+                logging.getLogger("iot_control").error(
+                    "Error reading %s on GPIO %s: %s", switch, pin, error
+                )
+                continue
+            val[switch] = self.conf["payload_on" if state else "payload_off"]
         return val
 
     def sensor_list(self) -> list:
